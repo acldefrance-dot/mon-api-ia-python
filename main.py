@@ -1,17 +1,39 @@
-# Mon API Backend IA (Python & FastAPI)
+import sqlite3
+import uvicorn
+from fastapi import FastAPI
+from pydantic import BaseModel
 
-Premier projet d'architecture backend conçu dans le cadre de ma reconversion en **AI Engineering**. 
-Cette API REST permet de recevoir des requêtes utilisateurs, de valider leur format et de sauvegarder l'historique des échanges en base de données.
+app = FastAPI(title="Mon API IA avec Mémoire SQL")
 
-## Technologies utilisées
-* **Python 3**
-* **FastAPI & Uvicorn** (Création de l'API REST et documentation Swagger)
-* **Pydantic** (Validation stricte des schémas JSON)
-* **SQLite** (Persistance de l'historique des conversations en SQL)
+conn = sqlite3.connect("historique.db", check_same_thread=False)
+cursor = conn.cursor()
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        question TEXT,
+        reponse TEXT
+    )
+""")
+conn.commit()
 
-## Fonctionnalités
-* `POST /ask` : Reçoit une question au format JSON, génère une réponse et l'enregistre en base de données.
-* `GET /historique` : Récupère l'ensemble des échanges sauvegardés.
+class Question(BaseModel):
+    texte: str
 
-## Prochaine étape
-* Connexion à un modèle de langage (LLM via API Mistral / OpenAI) pour remplacer la réponse simulée.
+@app.post("/ask")
+def poser_question(question: Question):
+    reponse_ia = f"Simulation : j'ai bien analysé '{question.texte}'"
+    cursor.execute(
+        "INSERT INTO messages (question, reponse) VALUES (?, ?)",
+        (question.texte, reponse_ia)
+    )
+    conn.commit()
+    return {"question": question.texte, "reponse": reponse_ia}
+
+@app.get("/historique")
+def voir_historique():
+    cursor.execute("SELECT id, question, reponse FROM messages")
+    lignes = cursor.fetchall()
+    return {"total": len(lignes), "conversations": lignes}
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=8000)
